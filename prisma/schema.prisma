@@ -1,0 +1,63 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum ListingCategory {
+  COLLEGE
+  HOSTEL
+  ROOM
+  FOOD
+  TUITION
+  JOB
+}
+
+enum ListingStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id           String    @id @default(cuid())
+  name         String
+  email        String    @unique
+  passwordHash String
+  phone        String?
+  role         UserRole  @default(USER)
+  listings     Listing[]
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model Listing {
+  id          String          @id @default(cuid())
+  title       String
+  description String
+  category    ListingCategory
+  price       Decimal?        @db.Decimal(10, 2)
+  address     String
+  city        String
+  image       String?
+  phone       String?
+  status      ListingStatus   @default(PENDING)
+
+  ownerId String
+  owner   User   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([category])
+  @@index([city])
+  @@index([status])
+}
