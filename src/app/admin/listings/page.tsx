@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 
 type Listing = {
@@ -68,6 +68,28 @@ function formatTime(value: string | null) {
   return `${displayHours}:${String(minutes).padStart(2, "0")} ${period}`;
 }
 
+async function requestListings() {
+  const response = await fetch("/api/admin/listings", {
+    cache: "no-store",
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Unable to load listings.");
+  }
+
+  return (result.listings || []).map((listing: Listing) => ({
+    ...listing,
+    images:
+      listing.images?.length > 0
+        ? listing.images
+        : listing.image
+          ? [listing.image]
+          : [],
+  }));
+}
+
 export default function AdminListingsPage() {
   const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
@@ -75,32 +97,12 @@ export default function AdminListingsPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  const fetchListings = useCallback(async () => {
+  async function fetchListings() {
     setLoading(true);
     setError("");
 
     try {
-      const response = await fetch("/api/admin/listings", {
-        cache: "no-store",
-      });
-
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.message || "Unable to load listings.");
-      }
-
-      setListings(
-        (result.listings || []).map((listing: Listing) => ({
-          ...listing,
-          images:
-            listing.images?.length > 0
-              ? listing.images
-              : listing.image
-                ? [listing.image]
-                : [],
-        }))
-      );
+      setListings(await requestListings());
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Something went wrong."
@@ -108,11 +110,37 @@ export default function AdminListingsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }
 
   useEffect(() => {
-    fetchListings();
-  }, [fetchListings]);
+    let cancelled = false;
+
+    async function loadInitialListings() {
+      try {
+        const initialListings = await requestListings();
+
+        if (!cancelled) {
+          setListings(initialListings);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err instanceof Error ? err.message : "Something went wrong."
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void loadInitialListings();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function updateStatus(
     listingId: string,

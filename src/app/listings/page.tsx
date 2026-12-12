@@ -204,18 +204,6 @@ export default function ListingsPage() {
     }
   }
 
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [
-    searchTerm,
-    selectedCity,
-    selectedCategory,
-    selectedGender,
-    selectedRoomType,
-    selectedFoodType,
-    sortBy,
-  ]);
-
   const cities = Array.from(
     new Set(listings.map((listing) => listing.city).filter(Boolean))
   ).sort();
@@ -366,14 +354,20 @@ export default function ListingsPage() {
             <input
               type="text"
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setCurrentPage(1);
+              }}
               placeholder="Search title, location, food..."
               className="w-full rounded-xl border border-gray-300 px-4 py-3 text-sm text-[#111111] outline-none focus:border-[#1877F2] focus:ring-2 focus:ring-blue-100"
             />
 
             <select
               value={selectedCity}
-              onChange={(e) => setSelectedCity(e.target.value)}
+              onChange={(e) => {
+                setSelectedCity(e.target.value);
+                setCurrentPage(1);
+              }}
               className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-[#111111] outline-none focus:border-[#1877F2]"
             >
               <option value="">All Cities</option>
@@ -391,6 +385,7 @@ export default function ListingsPage() {
                 setSelectedFoodType("");
                 setSelectedGender("");
                 setSelectedRoomType("");
+                setCurrentPage(1);
               }}
               className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-[#111111] outline-none focus:border-[#1877F2]"
             >
@@ -405,7 +400,10 @@ export default function ListingsPage() {
             {selectedCategory === "HOSTEL" && (
               <select
                 value={selectedGender}
-                onChange={(e) => setSelectedGender(e.target.value)}
+                onChange={(e) => {
+                  setSelectedGender(e.target.value);
+                  setCurrentPage(1);
+                }}
                 className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-[#111111] outline-none focus:border-[#1877F2]"
               >
                 <option value="">All Hostel Types</option>
@@ -418,7 +416,10 @@ export default function ListingsPage() {
             {selectedCategory === "ROOM" && (
               <select
                 value={selectedRoomType}
-                onChange={(e) => setSelectedRoomType(e.target.value)}
+                onChange={(e) => {
+                  setSelectedRoomType(e.target.value);
+                  setCurrentPage(1);
+                }}
                 className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-[#111111] outline-none focus:border-[#1877F2]"
               >
                 <option value="">All Room Types</option>
@@ -432,7 +433,10 @@ export default function ListingsPage() {
             {selectedCategory === "FOOD" && (
               <select
                 value={selectedFoodType}
-                onChange={(e) => setSelectedFoodType(e.target.value)}
+                onChange={(e) => {
+                  setSelectedFoodType(e.target.value);
+                  setCurrentPage(1);
+                }}
                 className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-[#111111] outline-none focus:border-[#1877F2]"
               >
                 <option value="">All Food Types</option>
@@ -445,7 +449,10 @@ export default function ListingsPage() {
 
             <select
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
+              onChange={(e) => {
+                setSortBy(e.target.value);
+                setCurrentPage(1);
+              }}
               className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-[#111111] outline-none focus:border-[#1877F2]"
             >
               <option value="newest">Newest First</option>

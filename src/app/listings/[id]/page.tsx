@@ -72,7 +72,6 @@ export default async function ListingDetailsPage({ params }: Props) {
       owner: {
         select: {
           name: true,
-          email: true,
           phone: true,
         },
       },
@@ -432,11 +431,6 @@ export default async function ListingDetailsPage({ params }: Props) {
                 <p>
                   <strong>Name:</strong>{" "}
                   {listing.owner.name || "Not provided"}
-                </p>
-
-                <p className="break-all">
-                  <strong>Email:</strong>{" "}
-                  {listing.owner.email || "Not provided"}
                 </p>
 
                 <p>

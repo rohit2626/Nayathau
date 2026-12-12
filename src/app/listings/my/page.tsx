@@ -62,6 +62,20 @@ const initialEditForm: EditForm = {
   longitude: "",
 };
 
+async function requestListings() {
+  const response = await fetch("/api/listings/my", {
+    cache: "no-store",
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Unable to load listings.");
+  }
+
+  return result.listings || [];
+}
+
 export default function MyListingsPage() {
   const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
@@ -75,27 +89,48 @@ export default function MyListingsPage() {
 
   async function fetchListings() {
     try {
-      const response = await fetch("/api/listings/my", {
-        cache: "no-store",
-      });
-
-      const result = await response.json();
-
-      if (!response.ok) {
-        setError(result.message || "Unable to load listings.");
-        return;
-      }
-
-      setListings(result.listings || []);
-    } catch {
-      setError("Something went wrong. Please try again.");
+      setListings(await requestListings());
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong. Please try again."
+      );
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    fetchListings();
+    let cancelled = false;
+
+    async function loadInitialListings() {
+      try {
+        const initialListings = await requestListings();
+
+        if (!cancelled) {
+          setListings(initialListings);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Something went wrong. Please try again."
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void loadInitialListings();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   function getStatusStyle(status: Listing["status"]) {

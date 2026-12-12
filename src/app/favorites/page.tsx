@@ -188,7 +188,7 @@ export default function FavoritesPage() {
             </h2>
 
             <p className="mx-auto mt-3 max-w-md text-gray-500">
-              You haven't saved any listings yet.
+              You haven&apos;t saved any listings yet.
               Explore Naya Thau and save the places
               you like.
             </p>
