@@ -1,3 +1,4 @@
+
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
@@ -27,16 +28,47 @@ enum ListingStatus {
   REJECTED
 }
 
+enum HostelGender {
+  BOYS
+  GIRLS
+  UNISEX
+}
+
+enum RoomType {
+  SINGLE
+  SHARING
+  FLAT
+  PG
+}
+
+enum FoodType {
+  RESTAURANT
+  CAFE
+  MESS
+  FAST_FOOD
+}
+
+// College ownership type
+enum CollegeType {
+  GOVERNMENT
+  PRIVATE
+  COMMUNITY
+}
+
 model User {
-  id           String    @id @default(cuid())
-  name         String
-  email        String    @unique
-  passwordHash String
-  phone        String?
-  role         UserRole  @default(USER)
-  listings     Listing[]
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  id             String   @id @default(cuid())
+  name           String
+  email          String   @unique
+  passwordHash   String
+  phone          String?
+  role           UserRole @default(USER)
+  sessionVersion Int      @default(0)
+
+  listings  Listing[]
+  favorites Favorite[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 model Listing {
@@ -44,15 +76,55 @@ model Listing {
   title       String
   description String
   category    ListingCategory
-  price       Decimal?        @db.Decimal(10, 2)
-  address     String
-  city        String
-  image       String?
-  phone       String?
-  status      ListingStatus   @default(PENDING)
+
+  // Listing price / monthly rent / average food price
+  price Decimal? @db.Decimal(10, 2)
+
+  address String
+  city    String
+
+  // Images
+  image  String?
+  images String[] @default([])
+
+  phone  String?
+  status ListingStatus @default(PENDING)
+
+  // Hostel and Room details
+  hostelGender HostelGender?
+  roomType     RoomType?
+  deposit      Decimal?      @db.Decimal(10, 2)
+
+  // Accommodation facilities
+  foodAvailable    Boolean @default(false)
+  wifiAvailable    Boolean @default(false)
+  attachedBathroom Boolean @default(false)
+  laundryAvailable Boolean @default(false)
+
+  availableBeds Int?
+
+  // Food Finder details
+  foodType          FoodType?
+  openingTime       String?
+  closingTime       String?
+  deliveryAvailable Boolean  @default(false)
+
+  // College Finder details
+  collegeType       CollegeType?
+  affiliation       String?
+  programs          String[] @default([])
+  collegeFacilities String[] @default([])
+  establishedYear   Int?
+  website           String?
+
+  // Real map coordinates
+  latitude  Float?
+  longitude Float?
 
   ownerId String
   owner   User   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  favorites Favorite[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -60,4 +132,25 @@ model Listing {
   @@index([category])
   @@index([city])
   @@index([status])
+  @@index([hostelGender])
+  @@index([roomType])
+  @@index([foodType])
+  @@index([collegeType])
+  @@index([affiliation])
+}
+
+model Favorite {
+  id String @id @default(cuid())
+
+  userId    String
+  listingId String
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, listingId])
+  @@index([userId])
+  @@index([listingId])
 }

@@ -1,3 +1,4 @@
+import Navbar from "@/components/Navbar";
 
 const categories = [
   {
@@ -71,34 +72,7 @@ export default function Home() {
         <span className="ml-2 text-[#1877F2]">→</span>
       </div>
 
-      {/* Navigation */}
-      <header className="sticky top-0 z-50 border-b border-gray-100 bg-white/95 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 lg:px-8">
-          <a href="#" className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#1877F2] text-xl font-black text-white">
-              N
-            </div>
-            <span className="text-xl font-black tracking-tight text-[#111111]">
-              naya<span className="text-[#1877F2]">.</span>thau
-            </span>
-          </a>
-
-          <nav className="hidden items-center gap-8 text-sm font-semibold text-gray-600 md:flex">
-            <a href="#explore" className="transition hover:text-[#1877F2]">Explore</a>
-            <a href="#how-it-works" className="transition hover:text-[#1877F2]">How it works</a>
-            <a href="#about" className="transition hover:text-[#1877F2]">About</a>
-            <a href="#contact" className="transition hover:text-[#1877F2]">Contact</a>
-          </nav>
-
-          <a
-            href="#explore"
-            className="rounded-lg bg-[#1877F2] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#1666D1]"
-          >
-            Get started <span className="ml-1">↗</span>
-          </a>
-        </div>
-      </header>
-
+      <Navbar />
       {/* Hero */}
       <section className="bg-white">
         <div className="mx-auto grid max-w-7xl items-center gap-16 px-5 py-20 lg:grid-cols-2 lg:px-8 lg:py-28">
