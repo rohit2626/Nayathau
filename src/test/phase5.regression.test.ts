@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
     listingVerificationRequest: {
       findUnique: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
     },
     listing: {
       findUnique: vi.fn(),
@@ -78,6 +79,12 @@ import {
 import {
   PATCH as decideVerification,
 } from "@/app/api/admin/verifications/route";
+import {
+  updateReportsAfterDecision,
+} from "@/app/admin/reports/page";
+import {
+  getVerificationRequestViewState,
+} from "@/components/listings/VerificationRequestForm";
 
 describe("Phase 5 trust system", () => {
   beforeEach(() => {
@@ -400,9 +407,8 @@ describe("Phase 5 trust system", () => {
       listing: { title: "Room near college" },
       requester: { email: "owner@example.com" },
     });
-    mocks.prisma.listingVerificationRequest.update.mockResolvedValue({
-      id: "cm00000000000000000000003",
-      status: "APPROVED",
+    mocks.prisma.listingVerificationRequest.updateMany.mockResolvedValue({
+      count: 1,
     });
 
     const response = await decideVerification(
@@ -424,6 +430,83 @@ describe("Phase 5 trust system", () => {
         }),
       })
     );
+  });
+
+  it("rejects concurrent verification decisions", async () => {
+    mocks.prisma.listingVerificationRequest.findUnique.mockResolvedValue({
+      id: "cm00000000000000000000003",
+      status: "PENDING",
+      listingId: "cm00000000000000000000001",
+      requesterId: "owner-1",
+      listing: { title: "Room near college" },
+      requester: { email: "owner@example.com" },
+    });
+    mocks.prisma.listingVerificationRequest.updateMany.mockResolvedValue({
+      count: 0,
+    });
+
+    const response = await decideVerification(
+      new NextRequest("http://localhost/api/admin/verifications", {
+        method: "PATCH",
+        body: JSON.stringify({
+          requestId: "cm00000000000000000000003",
+          status: "APPROVED",
+        }),
+      })
+    );
+
+    expect(response.status).toBe(409);
+    expect(mocks.prisma.listing.update).not.toHaveBeenCalled();
+    expect(mocks.createNotification).not.toHaveBeenCalled();
+  });
+
+  it("keeps reviewed reports in the active report list", () => {
+    const report = {
+      id: "cm00000000000000000000003",
+      reason: "MISLEADING",
+      description: null,
+      status: "OPEN",
+      resolutionNote: null,
+      reviewedBy: null,
+      listing: {
+        id: "cm00000000000000000000001",
+        title: "Room near college",
+      },
+      reporter: {
+        name: "Test User",
+        email: "test@example.com",
+      },
+      createdAt: "2026-12-15T00:00:00.000Z",
+    };
+
+    const reviewed = updateReportsAfterDecision(
+      [report],
+      report.id,
+      "REVIEWED"
+    );
+
+    expect(reviewed).toHaveLength(1);
+    expect(reviewed[0].status).toBe("REVIEWED");
+
+    const resolved = updateReportsAfterDecision(
+      reviewed,
+      report.id,
+      "RESOLVED"
+    );
+
+    expect(resolved).toHaveLength(0);
+  });
+
+  it("shows verification as pending after submission", () => {
+    expect(
+      getVerificationRequestViewState("UNVERIFIED", false)
+    ).toBe("FORM");
+    expect(
+      getVerificationRequestViewState("UNVERIFIED", true)
+    ).toBe("PENDING");
+    expect(
+      getVerificationRequestViewState("PENDING", false)
+    ).toBe("PENDING");
   });
 
   it("filters notifications to the authenticated user", async () => {

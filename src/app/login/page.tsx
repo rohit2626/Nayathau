@@ -119,6 +119,15 @@ export default function LoginPage() {
             Create Account
           </Link>
         </p>
+
+        <p className="mt-3 text-center text-sm">
+          <Link
+            href="/forgot-password"
+            className="font-semibold text-[#1877F2] hover:underline"
+          >
+            Forgot password?
+          </Link>
+        </p>
       </div>
     </main>
   );

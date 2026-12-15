@@ -11,6 +11,9 @@ import {
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import CategoryFields, {
+  categoryFormData,
+} from "@/components/listings/CategoryFields";
 
 type Category =
   | "COLLEGE"
@@ -19,6 +22,7 @@ type Category =
   | "FOOD"
   | "TUITION"
   | "JOB"
+  | "LOCAL_SERVICE"
   | "";
 
 export default function CreateListingPage() {
@@ -201,6 +205,10 @@ export default function CreateListingPage() {
         image: uploadedImageUrls[0] || null,
         images: uploadedImageUrls,
         phone: String(formData.get("phone") || "") || null,
+        ...categoryFormData(
+          formData,
+          category as Exclude<Category, "">
+        ),
 
         hostelGender:
           category === "HOSTEL"
@@ -363,8 +371,17 @@ export default function CreateListingPage() {
                 <option value="FOOD">Food & Dining</option>
                 <option value="TUITION">Tuition & Tutors</option>
                 <option value="JOB">Jobs & Careers</option>
+                <option value="LOCAL_SERVICE">Local Services</option>
               </select>
             </div>
+
+            {category && (
+              <CategoryFields
+                category={category}
+                inputClass={inputClass}
+                labelClass={labelClass}
+              />
+            )}
 
             {isFood && (
               <div className="space-y-5 rounded-2xl border border-blue-100 bg-blue-50/60 p-5">

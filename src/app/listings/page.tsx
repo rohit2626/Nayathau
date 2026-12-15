@@ -35,6 +35,7 @@ type Listing = {
 
   latitude?: number | null;
   longitude?: number | null;
+  distanceKm?: number | null;
 };
 
 type FavoriteResponse = {
@@ -81,6 +82,10 @@ export default function ListingsPage() {
   const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [totalListings, setTotalListings] = useState(0);
+  const [serverTotalPages, setServerTotalPages] = useState(1);
+  const [cities, setCities] = useState<string[]>([]);
+  const [categories, setCategories] = useState<string[]>([]);
 
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCity, setSelectedCity] = useState("");
@@ -89,6 +94,17 @@ export default function ListingsPage() {
   const [selectedRoomType, setSelectedRoomType] = useState("");
   const [selectedFoodType, setSelectedFoodType] = useState("");
   const [sortBy, setSortBy] = useState("newest");
+  const [educationLevel, setEducationLevel] = useState("");
+  const [teachingMode, setTeachingMode] = useState("");
+  const [jobType, setJobType] = useState("");
+  const [priceRange, setPriceRange] = useState("");
+  const [availabilityStatus, setAvailabilityStatus] =
+    useState("");
+  const [serviceCategory, setServiceCategory] = useState("");
+  const [latitude, setLatitude] = useState<number | null>(null);
+  const [longitude, setLongitude] = useState<number | null>(null);
+  const [radiusKm, setRadiusKm] = useState(5);
+  const [locationError, setLocationError] = useState("");
 
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [pendingFavoriteIds, setPendingFavoriteIds] = useState<string[]>([]);
@@ -98,11 +114,62 @@ export default function ListingsPage() {
   const listingsPerPage = 6;
 
   useEffect(() => {
+    const controller = new AbortController();
+
     async function fetchListings() {
+      setLoading(true);
+      setError("");
+
       try {
-        const response = await fetch("/api/listings", {
-          cache: "no-store",
+        const params = new URLSearchParams({
+          page: String(currentPage),
+          pageSize: String(listingsPerPage),
+          sort: sortBy,
         });
+
+        if (searchTerm.trim()) {
+          params.set("search", searchTerm.trim());
+        }
+        if (selectedCity) params.set("city", selectedCity);
+        if (selectedCategory) {
+          params.set("category", selectedCategory);
+        }
+        if (selectedGender) {
+          params.set("hostelGender", selectedGender);
+        }
+        if (selectedRoomType) {
+          params.set("roomType", selectedRoomType);
+        }
+        if (selectedFoodType) {
+          params.set("foodType", selectedFoodType);
+        }
+        if (educationLevel) {
+          params.set("educationLevel", educationLevel);
+        }
+        if (teachingMode) {
+          params.set("teachingMode", teachingMode);
+        }
+        if (jobType) params.set("jobType", jobType);
+        if (priceRange) params.set("priceRange", priceRange);
+        if (availabilityStatus) {
+          params.set("availabilityStatus", availabilityStatus);
+        }
+        if (serviceCategory) {
+          params.set("serviceCategory", serviceCategory);
+        }
+        if (latitude !== null && longitude !== null) {
+          params.set("latitude", String(latitude));
+          params.set("longitude", String(longitude));
+          params.set("radiusKm", String(radiusKm));
+        }
+
+        const response = await fetch(
+          `/api/listings?${params.toString()}`,
+          {
+          cache: "no-store",
+            signal: controller.signal,
+          }
+        );
 
         const result = await response.json();
 
@@ -111,7 +178,19 @@ export default function ListingsPage() {
         }
 
         setListings(result.listings || []);
+        setTotalListings(
+          result.pagination?.total || 0
+        );
+        setServerTotalPages(
+          result.pagination?.totalPages || 1
+        );
+        setCities(result.cities || []);
+        setCategories(result.categories || []);
       } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          return;
+        }
+
         setError(
           err instanceof Error ? err.message : "Something went wrong."
         );
@@ -120,8 +199,34 @@ export default function ListingsPage() {
       }
     }
 
-    fetchListings();
-  }, []);
+    const timeout = setTimeout(
+      fetchListings,
+      searchTerm ? 300 : 0
+    );
+
+    return () => {
+      clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [
+    currentPage,
+    searchTerm,
+    selectedCity,
+    selectedCategory,
+    selectedGender,
+    selectedRoomType,
+    selectedFoodType,
+    educationLevel,
+    teachingMode,
+    jobType,
+    priceRange,
+    availabilityStatus,
+    serviceCategory,
+    sortBy,
+    latitude,
+    longitude,
+    radiusKm,
+  ]);
 
   useEffect(() => {
     async function fetchFavorites() {
@@ -204,98 +309,9 @@ export default function ListingsPage() {
     }
   }
 
-  const cities = Array.from(
-    new Set(listings.map((listing) => listing.city).filter(Boolean))
-  ).sort();
-
-  const categories = Array.from(
-    new Set(listings.map((listing) => listing.category).filter(Boolean))
-  ).sort();
-
-  const filteredListings = listings.filter((listing) => {
-    const search = searchTerm.toLowerCase().trim();
-
-    const searchableText = [
-      listing.title,
-      listing.description,
-      listing.city,
-      listing.address,
-      listing.category,
-      listing.hostelGender || "",
-      listing.roomType || "",
-      listing.foodType || "",
-    ]
-      .join(" ")
-      .toLowerCase();
-
-    const matchesSearch =
-      !search || searchableText.includes(search);
-
-    const matchesCity =
-      !selectedCity || listing.city === selectedCity;
-
-    const matchesCategory =
-      !selectedCategory || listing.category === selectedCategory;
-
-    const matchesGender =
-      !selectedGender || listing.hostelGender === selectedGender;
-
-    const matchesRoomType =
-      !selectedRoomType || listing.roomType === selectedRoomType;
-
-    const matchesFoodType =
-      !selectedFoodType || listing.foodType === selectedFoodType;
-
-    return (
-      matchesSearch &&
-      matchesCity &&
-      matchesCategory &&
-      matchesGender &&
-      matchesRoomType &&
-      matchesFoodType
-    );
-  });
-
-  const sortedListings = [...filteredListings].sort((a, b) => {
-    if (sortBy === "newest") {
-      return (
-        new Date(b.createdAt).getTime() -
-        new Date(a.createdAt).getTime()
-      );
-    }
-
-    if (sortBy === "oldest") {
-      return (
-        new Date(a.createdAt).getTime() -
-        new Date(b.createdAt).getTime()
-      );
-    }
-
-    if (sortBy === "price-low") {
-      if (a.price === null) return 1;
-      if (b.price === null) return -1;
-      return Number(a.price) - Number(b.price);
-    }
-
-    if (sortBy === "price-high") {
-      if (a.price === null) return 1;
-      if (b.price === null) return -1;
-      return Number(b.price) - Number(a.price);
-    }
-
-    return 0;
-  });
-
-  const totalPages = Math.ceil(
-    sortedListings.length / listingsPerPage
-  );
-
-  const startIndex = (currentPage - 1) * listingsPerPage;
-
-  const currentListings = sortedListings.slice(
-    startIndex,
-    startIndex + listingsPerPage
-  );
+  const sortedListings = listings;
+  const currentListings = listings;
+  const totalPages = serverTotalPages;
 
   function clearFilters() {
     setSearchTerm("");
@@ -305,7 +321,44 @@ export default function ListingsPage() {
     setSelectedRoomType("");
     setSelectedFoodType("");
     setSortBy("newest");
+    setEducationLevel("");
+    setTeachingMode("");
+    setJobType("");
+    setPriceRange("");
+    setAvailabilityStatus("");
+    setServiceCategory("");
+    setLatitude(null);
+    setLongitude(null);
+    setRadiusKm(5);
+    setLocationError("");
     setCurrentPage(1);
+  }
+
+  function getCurrentLocation() {
+    setLocationError("");
+
+    if (!navigator.geolocation) {
+      setLocationError("Location is not supported by your browser.");
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setLatitude(position.coords.latitude);
+        setLongitude(position.coords.longitude);
+        setCurrentPage(1);
+      },
+      () => {
+        setLocationError(
+          "Unable to get your location. Please check browser permission."
+        );
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 15000,
+        maximumAge: 0,
+      }
+    );
   }
 
   function getWhatsAppLink(phone: string) {
@@ -385,6 +438,11 @@ export default function ListingsPage() {
                 setSelectedFoodType("");
                 setSelectedGender("");
                 setSelectedRoomType("");
+                setEducationLevel("");
+                setTeachingMode("");
+                setJobType("");
+                setPriceRange("");
+                setServiceCategory("");
                 setCurrentPage(1);
               }}
               className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-[#111111] outline-none focus:border-[#1877F2]"
@@ -447,6 +505,101 @@ export default function ListingsPage() {
               </select>
             )}
 
+            {selectedCategory === "COLLEGE" && (
+              <select
+                value={educationLevel}
+                onChange={(event) => {
+                  setEducationLevel(event.target.value);
+                  setCurrentPage(1);
+                }}
+                className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm"
+              >
+                <option value="">All Education Levels</option>
+                <option value="SCHOOL">School</option>
+                <option value="COLLEGE">College</option>
+                <option value="INSTITUTE">Institute</option>
+              </select>
+            )}
+
+            {selectedCategory === "TUITION" && (
+              <select
+                value={teachingMode}
+                onChange={(event) => {
+                  setTeachingMode(event.target.value);
+                  setCurrentPage(1);
+                }}
+                className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm"
+              >
+                <option value="">All Teaching Modes</option>
+                <option value="ONLINE">Online</option>
+                <option value="OFFLINE">Offline</option>
+                <option value="BOTH">Online and Offline</option>
+              </select>
+            )}
+
+            {selectedCategory === "JOB" && (
+              <select
+                value={jobType}
+                onChange={(event) => {
+                  setJobType(event.target.value);
+                  setCurrentPage(1);
+                }}
+                className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm"
+              >
+                <option value="">All Job Types</option>
+                <option value="FULL_TIME">Full Time</option>
+                <option value="PART_TIME">Part Time</option>
+                <option value="INTERNSHIP">Internship</option>
+                <option value="CONTRACT">Contract</option>
+                <option value="FREELANCE">Freelance</option>
+              </select>
+            )}
+
+            {selectedCategory === "FOOD" && (
+              <select
+                value={priceRange}
+                onChange={(event) => {
+                  setPriceRange(event.target.value);
+                  setCurrentPage(1);
+                }}
+                className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm"
+              >
+                <option value="">All Price Ranges</option>
+                <option value="BUDGET">Budget</option>
+                <option value="MODERATE">Moderate</option>
+                <option value="PREMIUM">Premium</option>
+              </select>
+            )}
+
+            {selectedCategory === "LOCAL_SERVICE" && (
+              <input
+                type="text"
+                value={serviceCategory}
+                onChange={(event) => {
+                  setServiceCategory(event.target.value);
+                  setCurrentPage(1);
+                }}
+                placeholder="Service category..."
+                className="w-full rounded-xl border border-gray-300 px-4 py-3 text-sm"
+              />
+            )}
+
+            <select
+              value={availabilityStatus}
+              onChange={(event) => {
+                setAvailabilityStatus(event.target.value);
+                setCurrentPage(1);
+              }}
+              className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm"
+            >
+              <option value="">Any Availability</option>
+              <option value="AVAILABLE">Available</option>
+              <option value="UNAVAILABLE">Unavailable</option>
+              <option value="CONTACT_FOR_AVAILABILITY">
+                Contact for Availability
+              </option>
+            </select>
+
             <select
               value={sortBy}
               onChange={(e) => {
@@ -460,15 +613,55 @@ export default function ListingsPage() {
               <option value="price-low">Price: Low to High</option>
               <option value="price-high">Price: High to Low</option>
             </select>
+
+            <div className="rounded-xl border border-gray-300 p-3">
+              <button
+                type="button"
+                onClick={getCurrentLocation}
+                className="w-full rounded-lg bg-[#1877F2] px-4 py-2 text-sm font-bold text-white"
+              >
+                Use My Location
+              </button>
+
+              {latitude !== null && longitude !== null && (
+                <div className="mt-3">
+                  <label
+                    htmlFor="radius"
+                    className="block text-xs font-semibold text-gray-600"
+                  >
+                    Search radius
+                  </label>
+                  <select
+                    id="radius"
+                    value={radiusKm}
+                    onChange={(event) => {
+                      setRadiusKm(Number(event.target.value));
+                      setCurrentPage(1);
+                    }}
+                    className="mt-2 w-full rounded-lg border border-gray-300 p-2 text-sm"
+                  >
+                    <option value={1}>1 km</option>
+                    <option value={5}>5 km</option>
+                    <option value={10}>10 km</option>
+                  </select>
+                </div>
+              )}
+
+              {locationError && (
+                <p role="alert" className="mt-2 text-xs text-red-600">
+                  {locationError}
+                </p>
+              )}
+            </div>
           </div>
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-gray-600">
               Showing{" "}
               <strong className="text-[#111111]">
-                {sortedListings.length}
+                {totalListings}
               </strong>{" "}
-              of {listings.length} places
+              places
             </p>
 
             <button
@@ -487,7 +680,7 @@ export default function ListingsPage() {
           </h2>
 
           <span className="rounded-full bg-blue-50 px-4 py-2 text-sm font-bold text-[#1877F2]">
-            {sortedListings.length} Places Found
+            {totalListings} Places Found
           </span>
         </div>
 
@@ -518,7 +711,7 @@ export default function ListingsPage() {
           </p>
         )}
 
-        {!loading && !error && listings.length === 0 && (
+        {!loading && !error && totalListings === 0 && (
           <div className="mt-10 rounded-2xl border border-gray-200 bg-white p-12 text-center">
             <h3 className="text-xl font-bold text-[#111111]">
               No listings available yet.
@@ -531,8 +724,8 @@ export default function ListingsPage() {
 
         {!loading &&
           !error &&
-          listings.length > 0 &&
-          sortedListings.length === 0 && (
+          totalListings > 0 &&
+          currentListings.length === 0 && (
             <div className="mt-10 rounded-2xl border border-gray-200 bg-white p-12 text-center">
               <h3 className="text-xl font-bold text-[#111111]">
                 No matching places found.
@@ -693,6 +886,13 @@ export default function ListingsPage() {
                         View on Map
                       </a>
                     )}
+
+                    {listing.distanceKm !== null &&
+                      listing.distanceKm !== undefined && (
+                        <p className="mt-3 text-sm font-semibold text-[#1877F2]">
+                          {listing.distanceKm.toFixed(1)} km away
+                        </p>
+                      )}
 
                     <p className="mt-3 line-clamp-2 text-sm leading-6 text-gray-600">
                       {listing.description}

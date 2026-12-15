@@ -1,7 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
 import { verifySession } from "@/lib/auth";
-import { randomUUID } from "crypto";
+import {
+  InvalidImageError,
+  validateImageFile,
+} from "@/lib/image-validation";
+import {
+  createOwnerStoragePath,
+  releaseUploadReservation,
+  reserveUpload,
+  UploadQuotaError,
+} from "@/lib/upload-quota";
+import {
+  getPublicImageUrl,
+  uploadImageObject,
+} from "@/lib/upload-storage";
 
 export async function POST(request: NextRequest) {
   try {
@@ -26,66 +38,72 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Validate image type
-    const allowedTypes = [
-      "image/jpeg",
-      "image/png",
-      "image/webp",
-    ];
+    const validated = await validateImageFile(file);
+    const storagePath = createOwnerStoragePath(
+      session.userId,
+      validated.extension
+    );
+    const publicUrl = getPublicImageUrl(storagePath);
+    const reservation = await reserveUpload({
+      ownerId: session.userId,
+      storagePath,
+      publicUrl,
+      contentType: validated.contentType,
+      sizeBytes: validated.sizeBytes,
+      sha256: validated.sha256,
+    });
 
-    if (!allowedTypes.includes(file.type)) {
-      return NextResponse.json(
-        { message: "Only JPG, PNG and WEBP images are allowed." },
-        { status: 400 }
+    try {
+      await uploadImageObject(
+        storagePath,
+        validated.buffer,
+        validated.contentType
       );
-    }
+    } catch (error) {
+      try {
+        await releaseUploadReservation(
+          reservation,
+          session.userId
+        );
+      } catch (releaseError) {
+        console.error(
+          "Upload reservation release error:",
+          releaseError
+        );
+      }
 
-    // Maximum size: 5 MB
-    if (file.size > 5 * 1024 * 1024) {
-      return NextResponse.json(
-        { message: "Image size must be less than 5 MB." },
-        { status: 400 }
-      );
-    }
-
-    // Generate unique file name
-    const extension = file.type.split("/")[1];
-    const fileName = `${randomUUID()}.${extension}`;
-
-    const fileBuffer = Buffer.from(await file.arrayBuffer());
-
-    // Upload image to Supabase Storage
-    const { error } = await supabaseAdmin.storage
-      .from("listing-images")
-      .upload(fileName, fileBuffer, {
-        contentType: file.type,
-        upsert: false,
-      });
-
-    if (error) {
       console.error("Supabase upload error:", error);
 
       return NextResponse.json(
         { message: "Image upload failed." },
-        { status: 500 }
+        { status: 503 }
       );
     }
 
-    // Get public image URL
-    const { data } = supabaseAdmin.storage
-      .from("listing-images")
-      .getPublicUrl(fileName);
-
     return NextResponse.json({
       message: "Image uploaded successfully.",
-      imageUrl: data.publicUrl,
+      imageUrl: publicUrl,
     });
   } catch (error) {
+    if (error instanceof InvalidImageError) {
+      return NextResponse.json(
+        { message: error.message },
+        { status: 400 }
+      );
+    }
+
+    if (error instanceof UploadQuotaError) {
+      return NextResponse.json(
+        { message: error.message },
+        { status: 429 }
+      );
+    }
+
     console.error("Upload error:", error);
 
     return NextResponse.json(
       { message: "Something went wrong while uploading image." },
-      { status: 500 }
+      { status: 503 }
     );
   }
 }

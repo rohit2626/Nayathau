@@ -63,10 +63,17 @@ export async function verifySession() {
 
     const user = await prisma.user.findUnique({
       where: { id: payload.userId },
-      select: { sessionVersion: true },
+      select: {
+        sessionVersion: true,
+        status: true,
+      },
     });
 
-    if (!user || user.sessionVersion !== payload.sessionVersion) {
+    if (
+      !user ||
+      user.status !== "ACTIVE" ||
+      user.sessionVersion !== payload.sessionVersion
+    ) {
       return null;
     }
 

@@ -2,19 +2,18 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 
 export default function RegisterPage() {
-  const router = useRouter();
-
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
 
   async function handleRegister(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     setLoading(true);
     setError("");
+    setSuccess("");
 
     const formData = new FormData(event.currentTarget);
 
@@ -22,7 +21,6 @@ export default function RegisterPage() {
       name: String(formData.get("name") || ""),
       email: String(formData.get("email") || ""),
       phone: String(formData.get("phone") || ""),
-      password: String(formData.get("password") || ""),
     };
 
     try {
@@ -41,8 +39,10 @@ export default function RegisterPage() {
         return;
       }
 
-      router.push("/");
-      router.refresh();
+      setSuccess(
+        result.message ||
+          "If this email can be registered, an activation link will be sent."
+      );
     } catch {
       setError("Something went wrong. Please try again.");
     } finally {
@@ -114,29 +114,18 @@ export default function RegisterPage() {
             />
           </div>
 
-          <div>
-            <label htmlFor="password" className="mb-1.5 block text-sm font-semibold text-gray-700">
-              Password
-            </label>
-            <input
-              id="password"
-              name="password"
-              type="password"
-              placeholder="Create a password"
-              minLength={8}
-              maxLength={72}
-              required
-              autoComplete="new-password"
-              className="w-full rounded-lg border border-gray-300 px-4 py-3 text-sm outline-none transition focus:border-[#1877F2] focus:ring-2 focus:ring-blue-100"
-            />
-            <p className="mt-1 text-xs text-gray-400">
-              Password must contain at least 8 characters.
-            </p>
-          </div>
-
           {error && (
             <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-600">
               {error}
+            </p>
+          )}
+
+          {success && (
+            <p
+              role="status"
+              className="rounded-lg bg-green-50 px-4 py-3 text-sm text-green-700"
+            >
+              {success}
             </p>
           )}
 
@@ -145,7 +134,7 @@ export default function RegisterPage() {
             disabled={loading}
             className="w-full rounded-lg bg-[#1877F2] px-4 py-3 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {loading ? "Creating Account..." : "Create Account"}
+            {loading ? "Submitting..." : "Continue"}
           </button>
         </form>
 
@@ -157,7 +146,8 @@ export default function RegisterPage() {
         </p>
 
         <p className="mt-7 text-center text-xs text-gray-400">
-          By creating an account, you agree to use Naya Thau responsibly.
+          We will email an activation link. You will choose your password after
+          verifying your email.
         </p>
       </div>
     </main>

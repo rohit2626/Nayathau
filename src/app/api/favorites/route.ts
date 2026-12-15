@@ -1,5 +1,5 @@
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, connection } from "next/server";
 
 import { prisma } from "@/lib/prisma";
 import { verifySession } from "@/lib/auth";
@@ -7,6 +7,8 @@ import { verifySession } from "@/lib/auth";
 // GET: Fetch logged-in user's favorite listings
 export async function GET() {
   try {
+    await connection();
+
     const session = await verifySession();
 
     if (!session) {

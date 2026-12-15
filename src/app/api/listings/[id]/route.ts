@@ -4,6 +4,15 @@ import { z } from "zod";
 
 import { prisma } from "@/lib/prisma";
 import { verifySession } from "@/lib/auth";
+import {
+  ListingImageOwnershipError,
+  updateListingImages,
+} from "@/lib/listing-images";
+import {
+  categoryData,
+  categoryFieldsUpdateShape,
+  validateCategoryFields,
+} from "@/lib/listing-category-fields";
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -21,6 +30,7 @@ const listingSchema = z
       "FOOD",
       "TUITION",
       "JOB",
+      "LOCAL_SERVICE",
     ]).optional(),
 
     price: z.number().positive().nullable().optional(),
@@ -77,6 +87,7 @@ const listingSchema = z
     latitude: z.number().min(-90).max(90).nullable().optional(),
     longitude: z.number().min(-180).max(180).nullable().optional(),
   })
+  .extend(categoryFieldsUpdateShape)
   .refine((data) => Object.keys(data).length > 0, {
     message: "At least one field is required.",
   })
@@ -144,6 +155,43 @@ export async function PATCH(request: Request, { params }: Props) {
         deliveryAvailable: true,
         latitude: true,
         longitude: true,
+        availabilityStatus: true,
+        educationLevel: true,
+        collegeType: true,
+        affiliation: true,
+        programs: true,
+        collegeFacilities: true,
+        establishedYear: true,
+        website: true,
+        admissionInfo: true,
+        eligibility: true,
+        contactEmail: true,
+        roomSharingOptions: true,
+        hostelRules: true,
+        hostelFacilities: true,
+        rentalRules: true,
+        cuisine: true,
+        menuItems: true,
+        priceRange: true,
+        subjects: true,
+        classLevels: true,
+        tutorQualifications: true,
+        teachingMode: true,
+        tutorExperience: true,
+        tutorAvailability: true,
+        companyName: true,
+        salaryMin: true,
+        salaryMax: true,
+        jobType: true,
+        skills: true,
+        qualifications: true,
+        applicationDeadline: true,
+        applicationInstructions: true,
+        applicationUrl: true,
+        applicationEmail: true,
+        serviceCategories: true,
+        serviceArea: true,
+        serviceAvailability: true,
       },
     });
 
@@ -155,6 +203,35 @@ export async function PATCH(request: Request, { params }: Props) {
     }
 
     const finalCategory = data.category ?? existing.category;
+    const mergedCategoryData = {
+      ...existing,
+      ...data,
+      category: finalCategory,
+    };
+
+    const categoryIssues: Array<{
+      code: "custom";
+      path: (string | number)[];
+      message: string;
+    }> = [];
+
+    validateCategoryFields(
+      mergedCategoryData as never,
+      {
+        addIssue: (issue: {
+          code: "custom";
+          path: (string | number)[];
+          message: string;
+        }) => categoryIssues.push(issue),
+      } as never
+    );
+
+    if (categoryIssues.length > 0) {
+      return NextResponse.json(
+        { message: categoryIssues[0].message },
+        { status: 400 }
+      );
+    }
 
     const finalHostelGender =
       data.hostelGender !== undefined
@@ -219,13 +296,24 @@ export async function PATCH(request: Request, { params }: Props) {
 
     const isFood = finalCategory === "FOOD";
 
-    const updated = await prisma.listing.updateMany({
-      where: {
-        id,
-        ownerId: session.userId,
-      },
-      data: {
+    const listing = await prisma.$transaction(async (tx) => {
+      if (data.images !== undefined) {
+        await updateListingImages(
+          tx,
+          session.userId,
+          id,
+          data.images
+        );
+      }
+
+      const updated = await tx.listing.updateMany({
+        where: {
+          id,
+          ownerId: session.userId,
+        },
+        data: {
         ...data,
+        ...categoryData(finalCategory, mergedCategoryData as never),
 
         category: finalCategory,
 
@@ -299,19 +387,19 @@ export async function PATCH(request: Request, { params }: Props) {
           : false,
 
         // Require admin approval again after editing.
-        status: "PENDING",
-      },
-    });
+          status: "PENDING",
+        },
+      });
 
-    if (updated.count === 0) {
-      return NextResponse.json(
-        { message: "Listing could not be updated." },
-        { status: 404 }
-      );
-    }
+      if (updated.count === 0) {
+        throw new ListingImageOwnershipError(
+          "Listing could not be updated."
+        );
+      }
 
-    const listing = await prisma.listing.findUnique({
-      where: { id },
+      return tx.listing.findUnique({
+        where: { id },
+      });
     });
 
     return NextResponse.json({
@@ -321,6 +409,13 @@ export async function PATCH(request: Request, { params }: Props) {
     });
   } catch (error) {
     console.error("Update listing error:", error);
+
+    if (error instanceof ListingImageOwnershipError) {
+      return NextResponse.json(
+        { message: error.message },
+        { status: 400 }
+      );
+    }
 
     return NextResponse.json(
       { message: "Unable to update listing." },
@@ -342,14 +437,44 @@ export async function DELETE(request: Request, { params }: Props) {
 
     const { id } = await params;
 
-    const deleted = await prisma.listing.deleteMany({
-      where: {
-        id,
-        ownerId: session.userId,
-      },
+    const deleted = await prisma.$transaction(async (tx) => {
+      const listing = await tx.listing.findFirst({
+        where: {
+          id,
+          ownerId: session.userId,
+        },
+        select: { id: true },
+      });
+
+      if (!listing) {
+        return 0;
+      }
+
+      await tx.uploadedImage.updateMany({
+        where: {
+          ownerId: session.userId,
+          listingId: id,
+          status: "ATTACHED",
+        },
+        data: {
+          status: "ORPHANED",
+          listingId: null,
+          attachedAt: null,
+          expiresAt: new Date(),
+        },
+      });
+
+      const result = await tx.listing.deleteMany({
+        where: {
+          id,
+          ownerId: session.userId,
+        },
+      });
+
+      return result.count;
     });
 
-    if (deleted.count === 0) {
+    if (deleted === 0) {
       return NextResponse.json(
         { message: "Listing not found or you are not the owner." },
         { status: 404 }

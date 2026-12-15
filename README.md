@@ -20,6 +20,22 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Testing
+
+Run the existing regression suite:
+
+```bash
+npm test
+```
+
+The suite uses Vitest and does not access production data. Database integration tests require a separate test database:
+
+```bash
+TEST_DATABASE_URL="<separate-test-database-url>" npm test
+```
+
+Never point `TEST_DATABASE_URL` at the production database. The test database should be disposable and should use the existing Prisma migrations.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

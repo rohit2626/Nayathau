@@ -3,6 +3,9 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
+import CategoryFields, {
+  categoryFormData,
+} from "@/components/listings/CategoryFields";
 
 type Listing = {
   id: string;
@@ -24,6 +27,43 @@ type Listing = {
   availableBeds: number | null;
   latitude: number | null;
   longitude: number | null;
+  availabilityStatus: string;
+  educationLevel: string | null;
+  collegeType: string | null;
+  affiliation: string | null;
+  programs: string[];
+  collegeFacilities: string[];
+  establishedYear: number | null;
+  website: string | null;
+  admissionInfo: string | null;
+  eligibility: string | null;
+  contactEmail: string | null;
+  roomSharingOptions: string[];
+  hostelRules: string[];
+  hostelFacilities: string[];
+  rentalRules: string[];
+  cuisine: string[];
+  menuItems: string[];
+  priceRange: string | null;
+  subjects: string[];
+  classLevels: string[];
+  tutorQualifications: string[];
+  teachingMode: string | null;
+  tutorExperience: number | null;
+  tutorAvailability: string | null;
+  companyName: string | null;
+  salaryMin: string | number | null;
+  salaryMax: string | number | null;
+  jobType: string | null;
+  skills: string[];
+  qualifications: string[];
+  applicationDeadline: string | null;
+  applicationInstructions: string | null;
+  applicationUrl: string | null;
+  applicationEmail: string | null;
+  serviceCategories: string[];
+  serviceArea: string | null;
+  serviceAvailability: string | null;
 };
 
 type EditForm = {
@@ -42,6 +82,7 @@ type EditForm = {
   laundryAvailable: boolean;
   latitude: string;
   longitude: string;
+  categoryFields: Record<string, string | number | null>;
 };
 
 const initialEditForm: EditForm = {
@@ -60,6 +101,7 @@ const initialEditForm: EditForm = {
   laundryAvailable: false,
   latitude: "",
   longitude: "",
+  categoryFields: {},
 };
 
 async function requestListings() {
@@ -165,6 +207,45 @@ export default function MyListingsPage() {
         listing.latitude === null ? "" : String(listing.latitude),
       longitude:
         listing.longitude === null ? "" : String(listing.longitude),
+      categoryFields: {
+        availabilityStatus: listing.availabilityStatus,
+        educationLevel: listing.educationLevel,
+        collegeType: listing.collegeType,
+        affiliation: listing.affiliation,
+        programs: listing.programs.join(", "),
+        collegeFacilities: listing.collegeFacilities.join(", "),
+        establishedYear: listing.establishedYear,
+        website: listing.website,
+        admissionInfo: listing.admissionInfo,
+        eligibility: listing.eligibility,
+        contactEmail: listing.contactEmail,
+        roomSharingOptions: listing.roomSharingOptions.join(", "),
+        hostelRules: listing.hostelRules.join(", "),
+        hostelFacilities: listing.hostelFacilities.join(", "),
+        rentalRules: listing.rentalRules.join(", "),
+        cuisine: listing.cuisine.join(", "),
+        menuItems: listing.menuItems.join(", "),
+        priceRange: listing.priceRange,
+        subjects: listing.subjects.join(", "),
+        classLevels: listing.classLevels.join(", "),
+        tutorQualifications: listing.tutorQualifications.join(", "),
+        teachingMode: listing.teachingMode,
+        tutorExperience: listing.tutorExperience,
+        tutorAvailability: listing.tutorAvailability,
+        companyName: listing.companyName,
+        salaryMin: listing.salaryMin,
+        salaryMax: listing.salaryMax,
+        jobType: listing.jobType,
+        skills: listing.skills.join(", "),
+        qualifications: listing.qualifications.join(", "),
+        applicationDeadline: listing.applicationDeadline,
+        applicationInstructions: listing.applicationInstructions,
+        applicationUrl: listing.applicationUrl,
+        applicationEmail: listing.applicationEmail,
+        serviceCategories: listing.serviceCategories.join(", "),
+        serviceArea: listing.serviceArea,
+        serviceAvailability: listing.serviceAvailability,
+      },
     });
   }
 
@@ -254,6 +335,28 @@ export default function MyListingsPage() {
         throw new Error("Latitude and longitude must both be provided.");
       }
 
+      const categoryForm = new FormData();
+
+      Object.entries(editForm.categoryFields).forEach(
+        ([field, value]) => {
+          if (value !== null) {
+            categoryForm.set(field, String(value));
+          }
+        }
+      );
+
+      const categoryFields = categoryFormData(
+        categoryForm,
+        currentListing.category as
+          | "COLLEGE"
+          | "HOSTEL"
+          | "ROOM"
+          | "FOOD"
+          | "TUITION"
+          | "JOB"
+          | "LOCAL_SERVICE"
+      );
+
       const response = await fetch(`/api/listings/${editingId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -265,6 +368,7 @@ export default function MyListingsPage() {
             : null,
           address: editForm.address,
           city: editForm.city,
+          ...categoryFields,
 
           ...(isAccommodation && {
             hostelGender:
@@ -629,6 +733,33 @@ export default function MyListingsPage() {
                       placeholder="City"
                       className="w-full rounded-lg border border-gray-300 p-3 text-sm"
                     />
+
+                    {editingListing && (
+                      <CategoryFields
+                        category={
+                          editingListing.category as
+                            | "COLLEGE"
+                            | "HOSTEL"
+                            | "ROOM"
+                            | "FOOD"
+                            | "TUITION"
+                            | "JOB"
+                            | "LOCAL_SERVICE"
+                        }
+                        values={editForm.categoryFields}
+                        onChange={(field, value) =>
+                          setEditForm({
+                            ...editForm,
+                            categoryFields: {
+                              ...editForm.categoryFields,
+                              [field]: value,
+                            },
+                          })
+                        }
+                        inputClass="w-full rounded-lg border border-gray-300 bg-white p-3 text-sm"
+                        labelClass="mb-2 block text-sm font-semibold"
+                      />
+                    )}
 
                     {isEditingAccommodation && (
                       <div className="space-y-4 rounded-xl border border-blue-200 bg-blue-50 p-4">

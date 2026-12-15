@@ -13,6 +13,16 @@ const mocks = vi.hoisted(() => ({
     listing: {
       findMany: vi.fn(),
       updateMany: vi.fn(),
+      count: vi.fn(),
+    },
+    enquiry: {
+      count: vi.fn(),
+    },
+    listingReport: {
+      count: vi.fn(),
+    },
+    listingVerificationRequest: {
+      count: vi.fn(),
     },
     listingStatusHistory: {
       create: vi.fn(),
@@ -48,6 +58,7 @@ import {
   PATCH as updateUser,
 } from "@/app/api/admin/users/route";
 import {
+  GET as getListings,
   POST as bulkUpdateListings,
 } from "@/app/api/admin/listings/route";
 import {
@@ -56,6 +67,9 @@ import {
 import {
   DELETE as deleteAccount,
 } from "@/app/api/profile/account/route";
+import {
+  GET as getDashboard,
+} from "@/app/api/admin/dashboard/route";
 
 describe("Phase 6 advanced admin system", () => {
   beforeEach(() => {
@@ -249,6 +263,56 @@ describe("Phase 6 advanced admin system", () => {
 
     expect(response.status).toBe(200);
     expect(mocks.prisma.adminAuditLog.findMany).toHaveBeenCalled();
+  });
+
+  it("rejects invalid listing pagination", async () => {
+    const response = await getListings(
+      new NextRequest(
+        "http://localhost/api/admin/listings?page=invalid"
+      )
+    );
+
+    expect(response.status).toBe(400);
+  });
+
+  it("rejects invalid user pagination", async () => {
+    const response = await getUsers(
+      new NextRequest(
+        "http://localhost/api/admin/users?limit=51"
+      )
+    );
+
+    expect(response.status).toBe(400);
+  });
+
+  it("rejects invalid audit-log pagination", async () => {
+    const response = await getAuditLogs(
+      new NextRequest(
+        "http://localhost/api/admin/audit-logs?page=NaN"
+      )
+    );
+
+    expect(response.status).toBe(400);
+  });
+
+  it("uses active report statuses for dashboard statistics", async () => {
+    mocks.prisma.user.count.mockResolvedValue(0);
+    mocks.prisma.listing.count.mockResolvedValue(0);
+    mocks.prisma.enquiry.count.mockResolvedValue(0);
+    mocks.prisma.listingReport.count.mockResolvedValue(0);
+    mocks.prisma.listingVerificationRequest.count.mockResolvedValue(0);
+    mocks.prisma.adminAuditLog.findMany.mockResolvedValue([]);
+
+    const response = await getDashboard();
+
+    expect(response.status).toBe(200);
+    expect(mocks.prisma.listingReport.count).toHaveBeenCalledWith({
+      where: {
+        status: {
+          in: ["OPEN", "REVIEWED"],
+        },
+      },
+    });
   });
 
   it("protects the last active admin from account deletion", async () => {

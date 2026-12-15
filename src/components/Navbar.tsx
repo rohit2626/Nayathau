@@ -104,6 +104,26 @@ export default function Navbar() {
                     My Listings
                   </Link>
                   <Link
+                    href="/enquiries"
+                    className="text-sm font-semibold text-[#111111] transition hover:text-[#1877F2]"
+                  >
+                    Enquiries
+                  </Link>
+                  <Link
+                    href="/notifications"
+                    className="text-sm font-semibold text-[#111111] transition hover:text-[#1877F2]"
+                  >
+                    Notifications
+                  </Link>
+                  {user.role === "ADMIN" && (
+                    <Link
+                      href="/admin"
+                      className="text-sm font-semibold text-[#111111] transition hover:text-[#1877F2]"
+                    >
+                      Admin
+                    </Link>
+                  )}
+                  <Link
                     href="/profile"
                     className="text-sm font-semibold text-[#111111] transition hover:text-[#1877F2]"
                   >

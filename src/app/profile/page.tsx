@@ -5,6 +5,10 @@ import { connection } from "next/server";
 
 import { prisma } from "@/lib/prisma";
 import { verifySession } from "@/lib/auth";
+import ProfileForm from "@/components/profile/ProfileForm";
+import PasswordChangeForm from "@/components/profile/PasswordChangeForm";
+import AccountDeletionForm from "@/components/profile/AccountDeletionForm";
+import EmailVerificationButton from "@/components/profile/EmailVerificationButton";
 
 export const instant = false;
 
@@ -24,6 +28,7 @@ export default async function ProfilePage() {
       email: true,
       phone: true,
       role: true,
+      emailVerifiedAt: true,
       createdAt: true,
     },
   });
@@ -56,27 +61,21 @@ export default async function ProfilePage() {
           </div>
 
           <div className="space-y-6 p-7">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-gray-400">
-                Full Name
-              </p>
-              <p className="mt-2 font-semibold text-[#111111]">{user.name}</p>
-            </div>
+            <ProfileForm
+              initialName={user.name}
+              initialPhone={user.phone || ""}
+            />
 
             <div>
               <p className="text-xs font-bold uppercase tracking-wider text-gray-400">
                 Email Address
               </p>
               <p className="mt-2 font-semibold text-[#111111]">{user.email}</p>
-            </div>
-
-            <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-gray-400">
-                Phone Number
-              </p>
-              <p className="mt-2 font-semibold text-[#111111]">
-                {user.phone || "Not provided"}
-              </p>
+              <div className="mt-3">
+                <EmailVerificationButton
+                  verified={Boolean(user.emailVerifiedAt)}
+                />
+              </div>
             </div>
 
             <div>
@@ -93,6 +92,25 @@ export default async function ProfilePage() {
               <p className="mt-2 font-semibold text-[#111111]">
                 {user.createdAt.toLocaleDateString("en-GB")}
               </p>
+            </div>
+
+            <div className="border-t border-gray-100 pt-6">
+              <h2 className="text-lg font-bold">Change Password</h2>
+              <div className="mt-4">
+                <PasswordChangeForm />
+              </div>
+            </div>
+
+            <div className="border-t border-gray-100 pt-6">
+              <h2 className="text-lg font-bold text-red-600">
+                Delete Account
+              </h2>
+              <p className="mt-2 text-sm text-gray-500">
+                Confirm your password to deactivate this account.
+              </p>
+              <div className="mt-4">
+                <AccountDeletionForm />
+              </div>
             </div>
 
             <Link
