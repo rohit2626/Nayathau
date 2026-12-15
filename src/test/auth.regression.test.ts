@@ -5,9 +5,14 @@ const mocks = vi.hoisted(() => ({
     user: {
       findUnique: vi.fn(),
       create: vi.fn(),
+      update: vi.fn(),
     },
     pendingRegistration: {
       upsert: vi.fn(),
+      findUnique: vi.fn(),
+      updateMany: vi.fn(),
+    },
+    passwordResetToken: {
       findUnique: vi.fn(),
       updateMany: vi.fn(),
     },
@@ -119,6 +124,7 @@ import { POST as register } from "@/app/api/auth/register/route";
 import { POST as logout } from "@/app/api/auth/logout/route";
 import { GET as me } from "@/app/api/auth/me/route";
 import { POST as activateRegistration } from "@/app/api/auth/register/activate/route";
+import { POST as resetPassword } from "@/app/api/auth/password-reset/confirm/route";
 
 describe("authentication regression baseline", () => {
   beforeEach(() => {
@@ -172,6 +178,15 @@ describe("authentication regression baseline", () => {
       expiresAt: new Date(Date.now() + 60_000),
     });
     mocks.prisma.pendingRegistration.updateMany.mockResolvedValue({
+      count: 1,
+    });
+    mocks.prisma.passwordResetToken.findUnique.mockResolvedValue({
+      id: "reset-1",
+      userId: "user-1",
+      usedAt: null,
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    mocks.prisma.passwordResetToken.updateMany.mockResolvedValue({
       count: 1,
     });
     mocks.prisma.emailOutbox.create.mockResolvedValue({
@@ -252,6 +267,266 @@ describe("authentication regression baseline", () => {
       }),
     });
     expect(mocks.createSession).not.toHaveBeenCalled();
+  });
+
+  it("does not hash a password for an invalid activation token", async () => {
+    mocks.prisma.pendingRegistration.findUnique.mockResolvedValue(null);
+
+    const response = await activateRegistration(
+      new Request("http://localhost/api/auth/register/activate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token: "x".repeat(32),
+          name: "Test User",
+          password: "password123",
+        }),
+      })
+    );
+
+    expect(response.status).toBe(400);
+    expect(mocks.hashPassword).not.toHaveBeenCalled();
+  });
+
+  it("does not hash a password for an expired activation token", async () => {
+    mocks.prisma.pendingRegistration.findUnique.mockResolvedValue({
+      id: "pending-1",
+      email: "test@example.com",
+      usedAt: null,
+      expiresAt: new Date(Date.now() - 60_000),
+    });
+
+    const response = await activateRegistration(
+      new Request("http://localhost/api/auth/register/activate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token: "x".repeat(32),
+          name: "Test User",
+          password: "password123",
+        }),
+      })
+    );
+
+    expect(response.status).toBe(400);
+    expect(mocks.hashPassword).not.toHaveBeenCalled();
+  });
+
+  it("rejects activation account rate limits before hashing", async () => {
+    mocks.consumeRateLimit
+      .mockResolvedValueOnce({
+        allowed: true,
+        retryAfterSeconds: 1,
+      })
+      .mockResolvedValueOnce({
+        allowed: false,
+        retryAfterSeconds: 60,
+      });
+
+    const response = await activateRegistration(
+      new Request("http://localhost/api/auth/register/activate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token: "x".repeat(32),
+          name: "Test User",
+          password: "password123",
+        }),
+      })
+    );
+
+    expect(response.status).toBe(429);
+    expect(mocks.hashPassword).not.toHaveBeenCalled();
+  });
+
+  it("rejects activation IP rate limits before token lookup", async () => {
+    mocks.consumeRateLimit.mockResolvedValueOnce({
+      allowed: false,
+      retryAfterSeconds: 60,
+    });
+
+    const response = await activateRegistration(
+      new Request("http://localhost/api/auth/register/activate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token: "x".repeat(32),
+          name: "Test User",
+          password: "password123",
+        }),
+      })
+    );
+
+    expect(response.status).toBe(429);
+    expect(mocks.prisma.pendingRegistration.findUnique).not.toHaveBeenCalled();
+    expect(mocks.hashPassword).not.toHaveBeenCalled();
+  });
+
+  it("does not hash a password for an invalid reset token", async () => {
+    mocks.prisma.passwordResetToken.findUnique.mockResolvedValue(null);
+
+    const response = await resetPassword(
+      new Request("http://localhost/api/auth/password-reset/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token: "x".repeat(32),
+          password: "password123",
+        }),
+      })
+    );
+
+    expect(response.status).toBe(400);
+    expect(mocks.hashPassword).not.toHaveBeenCalled();
+  });
+
+  it("does not hash a password for an expired reset token", async () => {
+    mocks.prisma.passwordResetToken.findUnique.mockResolvedValue({
+      id: "reset-1",
+      userId: "user-1",
+      usedAt: null,
+      expiresAt: new Date(Date.now() - 60_000),
+    });
+
+    const response = await resetPassword(
+      new Request("http://localhost/api/auth/password-reset/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token: "x".repeat(32),
+          password: "password123",
+        }),
+      })
+    );
+
+    expect(response.status).toBe(400);
+    expect(mocks.hashPassword).not.toHaveBeenCalled();
+  });
+
+  it("rejects reset account rate limits before hashing", async () => {
+    mocks.consumeRateLimit
+      .mockResolvedValueOnce({
+        allowed: true,
+        retryAfterSeconds: 1,
+      })
+      .mockResolvedValueOnce({
+        allowed: false,
+        retryAfterSeconds: 60,
+      });
+
+    const response = await resetPassword(
+      new Request("http://localhost/api/auth/password-reset/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token: "x".repeat(32),
+          password: "password123",
+        }),
+      })
+    );
+
+    expect(response.status).toBe(429);
+    expect(mocks.hashPassword).not.toHaveBeenCalled();
+  });
+
+  it("rejects reset IP rate limits before token lookup", async () => {
+    mocks.consumeRateLimit.mockResolvedValueOnce({
+      allowed: false,
+      retryAfterSeconds: 60,
+    });
+
+    const response = await resetPassword(
+      new Request("http://localhost/api/auth/password-reset/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token: "x".repeat(32),
+          password: "password123",
+        }),
+      })
+    );
+
+    expect(response.status).toBe(429);
+    expect(mocks.prisma.passwordResetToken.findUnique).not.toHaveBeenCalled();
+    expect(mocks.hashPassword).not.toHaveBeenCalled();
+  });
+
+  it("prevents reset token reuse during concurrent confirmation", async () => {
+    mocks.prisma.passwordResetToken.updateMany.mockResolvedValue({
+      count: 0,
+    });
+
+    const response = await resetPassword(
+      new Request("http://localhost/api/auth/password-reset/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token: "x".repeat(32),
+          password: "password123",
+        }),
+      })
+    );
+
+    expect(response.status).toBe(400);
+    expect(mocks.prisma.passwordResetToken.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          usedAt: null,
+          expiresAt: expect.any(Object),
+        }),
+      })
+    );
+  });
+
+  it("resets a password with a valid one-time token", async () => {
+    const response = await resetPassword(
+      new Request("http://localhost/api/auth/password-reset/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token: "x".repeat(32),
+          password: "password123",
+        }),
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(mocks.prisma.passwordResetToken.updateMany).toHaveBeenCalled();
+    expect(mocks.prisma.user.update).toHaveBeenCalledWith({
+      where: { id: "user-1" },
+      data: {
+        passwordHash: "hashed-password",
+        sessionVersion: { increment: 1 },
+      },
+    });
+  });
+
+  it("prevents activation token reuse during concurrent activation", async () => {
+    mocks.prisma.pendingRegistration.updateMany.mockResolvedValue({
+      count: 0,
+    });
+
+    const response = await activateRegistration(
+      new Request("http://localhost/api/auth/register/activate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token: "x".repeat(32),
+          name: "Test User",
+          password: "password123",
+        }),
+      })
+    );
+
+    expect(response.status).toBe(500);
+    expect(mocks.prisma.pendingRegistration.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          usedAt: null,
+          expiresAt: expect.any(Object),
+        }),
+      })
+    );
   });
 
   it("logs in with a valid password", async () => {

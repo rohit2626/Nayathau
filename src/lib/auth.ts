@@ -1,17 +1,12 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
+import { getAuthSecret } from "@/lib/tokens";
 
 const COOKIE_NAME = "naya-thau-session";
 const SESSION_DURATION = 7 * 24 * 60 * 60;
 
-const secret = process.env.AUTH_SECRET;
-
-if (!secret) {
-  throw new Error("AUTH_SECRET is missing from environment variables");
-}
-
-const key = new TextEncoder().encode(secret);
+const key = new TextEncoder().encode(getAuthSecret());
 
 export async function createSession(userId: string) {
   const user = await prisma.user.findUnique({

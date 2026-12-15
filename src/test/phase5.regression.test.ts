@@ -23,7 +23,9 @@ const mocks = vi.hoisted(() => ({
     },
     listingReport: {
       findFirst: vi.fn(),
+      findUnique: vi.fn(),
       create: vi.fn(),
+      updateMany: vi.fn(),
     },
     notification: {
       findMany: vi.fn(),
@@ -79,6 +81,9 @@ import {
 import {
   PATCH as decideVerification,
 } from "@/app/api/admin/verifications/route";
+import {
+  PATCH as decideReport,
+} from "@/app/api/admin/reports/route";
 import {
   updateReportsAfterDecision,
 } from "@/app/admin/reports/page";
@@ -457,6 +462,98 @@ describe("Phase 5 trust system", () => {
 
     expect(response.status).toBe(409);
     expect(mocks.prisma.listing.update).not.toHaveBeenCalled();
+    expect(mocks.createNotification).not.toHaveBeenCalled();
+  });
+
+  it("allows an admin to review a report", async () => {
+    mocks.prisma.listingReport.findUnique
+      .mockResolvedValueOnce({
+        id: "cm00000000000000000000003",
+        listingId: "cm00000000000000000000001",
+        reporterId: "reporter-1",
+        status: "OPEN",
+        listing: { title: "Room near college" },
+        reporter: { email: "reporter@example.com" },
+      })
+      .mockResolvedValueOnce({
+        id: "cm00000000000000000000003",
+        status: "REVIEWED",
+      });
+    mocks.prisma.listingReport.updateMany.mockResolvedValue({
+      count: 1,
+    });
+
+    const response = await decideReport(
+      new NextRequest("http://localhost/api/admin/reports", {
+        method: "PATCH",
+        body: JSON.stringify({
+          reportId: "cm00000000000000000000003",
+          status: "REVIEWED",
+        }),
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(mocks.prisma.listingReport.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: "cm00000000000000000000003",
+          status: "OPEN",
+        },
+      })
+    );
+  });
+
+  it("rejects concurrent report decisions", async () => {
+    mocks.prisma.listingReport.findUnique.mockResolvedValue({
+      id: "cm00000000000000000000003",
+      listingId: "cm00000000000000000000001",
+      reporterId: "reporter-1",
+      status: "OPEN",
+      listing: { title: "Room near college" },
+      reporter: { email: "reporter@example.com" },
+    });
+    mocks.prisma.listingReport.updateMany.mockResolvedValue({
+      count: 0,
+    });
+
+    const response = await decideReport(
+      new NextRequest("http://localhost/api/admin/reports", {
+        method: "PATCH",
+        body: JSON.stringify({
+          reportId: "cm00000000000000000000003",
+          status: "REVIEWED",
+        }),
+      })
+    );
+
+    expect(response.status).toBe(409);
+    expect(mocks.createNotification).not.toHaveBeenCalled();
+    expect(mocks.prisma.adminAuditLog.create).not.toHaveBeenCalled();
+  });
+
+  it("rejects a duplicate report decision for the same status", async () => {
+    mocks.prisma.listingReport.findUnique.mockResolvedValue({
+      id: "cm00000000000000000000003",
+      listingId: "cm00000000000000000000001",
+      reporterId: "reporter-1",
+      status: "REVIEWED",
+      listing: { title: "Room near college" },
+      reporter: { email: "reporter@example.com" },
+    });
+
+    const response = await decideReport(
+      new NextRequest("http://localhost/api/admin/reports", {
+        method: "PATCH",
+        body: JSON.stringify({
+          reportId: "cm00000000000000000000003",
+          status: "REVIEWED",
+        }),
+      })
+    );
+
+    expect(response.status).toBe(409);
+    expect(mocks.prisma.listingReport.updateMany).not.toHaveBeenCalled();
     expect(mocks.createNotification).not.toHaveBeenCalled();
   });
 

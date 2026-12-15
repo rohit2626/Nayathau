@@ -3,7 +3,18 @@ import { z } from "zod";
 
 import { prisma } from "@/lib/prisma";
 import { hashPassword, passwordByteLength } from "@/lib/password";
-import { hashToken } from "@/lib/tokens";
+import {
+  hashToken,
+  hmacIdentifier,
+} from "@/lib/tokens";
+import {
+  consumeRateLimit,
+  RateLimitUnavailableError,
+} from "@/lib/security-rate-limit";
+import {
+  getTrustedIp,
+  TrustedIpUnavailableError,
+} from "@/lib/trusted-ip";
 
 const activationSchema = z.object({
   token: z.string().min(32),
@@ -31,8 +42,30 @@ export async function POST(request: Request) {
     }
 
     const { token, name, phone, password } = result.data;
+    const ip = getTrustedIp(request);
+    const ipKey = hmacIdentifier(ip);
+
+    const ipLimit = await consumeRateLimit({
+      purpose: "REGISTRATION_ACTIVATION",
+      scope: "IP",
+      key: ipKey,
+      limit: 30,
+      windowSeconds: 60 * 60,
+    });
+
+    if (!ipLimit.allowed) {
+      return NextResponse.json(
+        { message: "Too many attempts. Please try again later." },
+        {
+          status: 429,
+          headers: {
+            "Retry-After": String(ipLimit.retryAfterSeconds),
+          },
+        }
+      );
+    }
+
     const tokenHash = hashToken(token);
-    const passwordHash = await hashPassword(password);
 
     const pending = await prisma.pendingRegistration.findUnique({
       where: { tokenHash },
@@ -48,6 +81,30 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
+
+    const accountKey = hmacIdentifier(pending.email);
+    const accountLimit = await consumeRateLimit({
+      purpose: "REGISTRATION_ACTIVATION",
+      scope: "ACCOUNT",
+      key: accountKey,
+      limit: 5,
+      windowSeconds: 60 * 60,
+      cooldownSeconds: 60,
+    });
+
+    if (!accountLimit.allowed) {
+      return NextResponse.json(
+        { message: "Too many attempts. Please try again later." },
+        {
+          status: 429,
+          headers: {
+            "Retry-After": String(accountLimit.retryAfterSeconds),
+          },
+        }
+      );
+    }
+
+    const passwordHash = await hashPassword(password);
 
     await prisma.$transaction(async (tx) => {
       const consumed = await tx.pendingRegistration.updateMany({
@@ -86,6 +143,16 @@ export async function POST(request: Request) {
     );
   } catch (error) {
     console.error("Activation error:", error);
+
+    if (
+      error instanceof RateLimitUnavailableError ||
+      error instanceof TrustedIpUnavailableError
+    ) {
+      return NextResponse.json(
+        { message: "Activation is temporarily unavailable." },
+        { status: 503 }
+      );
+    }
 
     return NextResponse.json(
       { message: "Unable to activate account." },

@@ -146,9 +146,19 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
+    if (report.status === result.data.status) {
+      return NextResponse.json(
+        { message: "Report was already processed." },
+        { status: 409 }
+      );
+    }
+
     const updated = await prisma.$transaction(async (tx) => {
-      const changed = await tx.listingReport.update({
-        where: { id: report.id },
+      const change = await tx.listingReport.updateMany({
+        where: {
+          id: report.id,
+          status: report.status,
+        },
         data: {
           status: result.data.status,
           resolutionNote:
@@ -157,6 +167,10 @@ export async function PATCH(request: NextRequest) {
           reviewedAt: new Date(),
         },
       });
+
+      if (change.count !== 1) {
+        return { kind: "CONFLICT" as const };
+      }
 
       await createNotification(tx, {
         userId: report.reporterId,
@@ -187,8 +201,26 @@ export async function PATCH(request: NextRequest) {
         },
       });
 
-      return changed;
+      const changed = await tx.listingReport.findUnique({
+        where: { id: report.id },
+      });
+
+      if (!changed) {
+        throw new Error("Report disappeared after update.");
+      }
+
+      return {
+        kind: "UPDATED" as const,
+        report: changed,
+      };
     });
+
+    if (updated.kind === "CONFLICT") {
+      return NextResponse.json(
+        { message: "Report was already processed." },
+        { status: 409 }
+      );
+    }
 
     await enqueueNotificationEmail({
       userId: report.reporterId,
@@ -200,7 +232,7 @@ export async function PATCH(request: NextRequest) {
 
     return NextResponse.json({
       message: "Report updated.",
-      report: updated,
+      report: updated.report,
     });
   } catch (error) {
     console.error("Admin update report error:", error);

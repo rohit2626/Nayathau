@@ -4,21 +4,25 @@ import {
   randomBytes,
 } from "node:crypto";
 
-function getEncryptionConfig() {
-  const keyConfig =
-    process.env.EMAIL_OUTBOX_ENCRYPTION_KEY;
-  const keyId =
-    process.env.EMAIL_OUTBOX_ENCRYPTION_KEY_ID;
+type EncryptionConfig = {
+  key: Buffer;
+  keyId: string;
+};
 
+function parseEncryptionConfig(
+  keyConfig: string | undefined,
+  keyId: string | undefined,
+  name: string
+) {
   if (!keyConfig || !keyId) {
     throw new Error(
-      "Email outbox encryption configuration is missing."
+      `${name} encryption configuration is missing.`
     );
   }
 
   if (!keyConfig.startsWith("base64:")) {
     throw new Error(
-      "EMAIL_OUTBOX_ENCRYPTION_KEY must use base64: format."
+      `${name} must use base64: format.`
     );
   }
 
@@ -30,15 +34,65 @@ function getEncryptionConfig() {
     key.toString("base64") !== encodedKey
   ) {
     throw new Error(
-      "EMAIL_OUTBOX_ENCRYPTION_KEY must be a canonical 32-byte base64 key."
+      `${name} must be a canonical 32-byte base64 key.`
     );
   }
 
   return { key, keyId };
 }
 
+function getActiveEncryptionConfig() {
+  return parseEncryptionConfig(
+    process.env.EMAIL_OUTBOX_ENCRYPTION_KEY,
+    process.env.EMAIL_OUTBOX_ENCRYPTION_KEY_ID,
+    "EMAIL_OUTBOX_ENCRYPTION_KEY"
+  );
+}
+
+function getPreviousEncryptionConfig():
+  | EncryptionConfig
+  | null {
+  const keyConfig =
+    process.env.EMAIL_OUTBOX_ENCRYPTION_KEY_PREVIOUS;
+  const keyId =
+    process.env.EMAIL_OUTBOX_ENCRYPTION_KEY_PREVIOUS_ID;
+
+  if (!keyConfig && !keyId) {
+    return null;
+  }
+
+  if (!keyConfig || !keyId) {
+    throw new Error(
+      "Previous email outbox encryption configuration is incomplete."
+    );
+  }
+
+  return parseEncryptionConfig(
+    keyConfig,
+    keyId,
+    "EMAIL_OUTBOX_ENCRYPTION_KEY_PREVIOUS"
+  );
+}
+
+function getEncryptionConfigs() {
+  const active = getActiveEncryptionConfig();
+  const previous = getPreviousEncryptionConfig();
+
+  if (previous?.keyId === active.keyId) {
+    throw new Error(
+      "Previous email outbox encryption key ID must differ."
+    );
+  }
+
+  return { active, previous };
+}
+
+// Rotation: set the active key to the new key and the previous key to the
+// old key. Keep the previous pair until all outbox rows with the old key ID
+// have been sent and cleared, then remove the previous pair.
+
 export function validateEmailOutboxEncryption() {
-  getEncryptionConfig();
+  getEncryptionConfigs();
 }
 
 export type EncryptedPayload = {
@@ -49,7 +103,8 @@ export type EncryptedPayload = {
 };
 
 export function encryptEmailPayload(payload: object) {
-  const { key, keyId } = getEncryptionConfig();
+  const { active } = getEncryptionConfigs();
+  const { key, keyId } = active;
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, iv);
 
@@ -73,15 +128,22 @@ export function encryptEmailPayload(payload: object) {
 export function decryptEmailPayload(
   payload: EncryptedPayload
 ) {
-  const { key, keyId } = getEncryptionConfig();
+  const { active, previous } = getEncryptionConfigs();
 
-  if (payload.payloadKeyId !== keyId) {
+  const config =
+    payload.payloadKeyId === active.keyId
+      ? active
+      : payload.payloadKeyId === previous?.keyId
+        ? previous
+        : null;
+
+  if (!config) {
     throw new Error("Email payload key is not active.");
   }
 
   const decipher = createDecipheriv(
     "aes-256-gcm",
-    key,
+    config.key,
     Buffer.from(payload.payloadIv, "base64")
   );
 

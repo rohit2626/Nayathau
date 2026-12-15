@@ -6,7 +6,18 @@ import {
   hashPassword,
   passwordByteLength,
 } from "@/lib/password";
-import { hashToken } from "@/lib/tokens";
+import {
+  hashToken,
+  hmacIdentifier,
+} from "@/lib/tokens";
+import {
+  consumeRateLimit,
+  RateLimitUnavailableError,
+} from "@/lib/security-rate-limit";
+import {
+  getTrustedIp,
+  TrustedIpUnavailableError,
+} from "@/lib/trusted-ip";
 
 const resetConfirmSchema = z.object({
   token: z.string().min(32),
@@ -31,24 +42,72 @@ export async function POST(request: Request) {
       );
     }
 
+    const ip = getTrustedIp(request);
+    const ipKey = hmacIdentifier(ip);
+
+    const ipLimit = await consumeRateLimit({
+      purpose: "PASSWORD_RESET_REQUEST",
+      scope: "IP",
+      key: ipKey,
+      limit: 30,
+      windowSeconds: 60 * 60,
+    });
+
+    if (!ipLimit.allowed) {
+      return NextResponse.json(
+        { message: "Too many attempts. Please try again later." },
+        {
+          status: 429,
+          headers: {
+            "Retry-After": String(ipLimit.retryAfterSeconds),
+          },
+        }
+      );
+    }
+
     const tokenHash = hashToken(result.data.token);
+    const token = await prisma.passwordResetToken.findUnique({
+      where: { tokenHash },
+    });
+
+    if (
+      !token ||
+      token.usedAt ||
+      token.expiresAt <= new Date()
+    ) {
+      return NextResponse.json(
+        { message: "Unable to reset password." },
+        { status: 400 }
+      );
+    }
+
+    const accountKey = hmacIdentifier(token.userId);
+    const accountLimit = await consumeRateLimit({
+      purpose: "PASSWORD_RESET_REQUEST",
+      scope: "ACCOUNT",
+      key: accountKey,
+      limit: 5,
+      windowSeconds: 60 * 60,
+      cooldownSeconds: 60,
+    });
+
+    if (!accountLimit.allowed) {
+      return NextResponse.json(
+        { message: "Too many attempts. Please try again later." },
+        {
+          status: 429,
+          headers: {
+            "Retry-After": String(accountLimit.retryAfterSeconds),
+          },
+        }
+      );
+    }
+
     const passwordHash = await hashPassword(
       result.data.password
     );
 
     await prisma.$transaction(async (tx) => {
-      const token = await tx.passwordResetToken.findUnique({
-        where: { tokenHash },
-      });
-
-      if (
-        !token ||
-        token.usedAt ||
-        token.expiresAt <= new Date()
-      ) {
-        throw new Error("Invalid reset token.");
-      }
-
       const consumed = await tx.passwordResetToken.updateMany({
         where: {
           id: token.id,
@@ -80,6 +139,16 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     console.error("Password reset confirm error:", error);
+
+    if (
+      error instanceof RateLimitUnavailableError ||
+      error instanceof TrustedIpUnavailableError
+    ) {
+      return NextResponse.json(
+        { message: "Password reset is temporarily unavailable." },
+        { status: 503 }
+      );
+    }
 
     return NextResponse.json(
       { message: "Unable to reset password." },
