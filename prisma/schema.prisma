@@ -1,4 +1,3 @@
-
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
@@ -20,6 +19,7 @@ enum ListingCategory {
   FOOD
   TUITION
   JOB
+  LOCAL_SERVICE
 }
 
 enum ListingStatus {
@@ -55,17 +55,183 @@ enum CollegeType {
   COMMUNITY
 }
 
+enum EducationLevel {
+  SCHOOL
+  COLLEGE
+  INSTITUTE
+}
+
+enum ListingAvailability {
+  AVAILABLE
+  UNAVAILABLE
+  CONTACT_FOR_AVAILABILITY
+}
+
+enum PriceRange {
+  BUDGET
+  MODERATE
+  PREMIUM
+}
+
+enum TeachingMode {
+  ONLINE
+  OFFLINE
+  BOTH
+}
+
+enum JobType {
+  FULL_TIME
+  PART_TIME
+  INTERNSHIP
+  CONTRACT
+  FREELANCE
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DELETION_PENDING
+}
+
+enum SecurityRateLimitPurpose {
+  LOGIN
+  LOGIN_CHALLENGE
+  PASSWORD_RESET_REQUEST
+  EMAIL_VERIFICATION_REQUEST
+  REGISTRATION
+  REGISTRATION_ACTIVATION
+  ENQUIRY
+  LISTING_REPORT
+  VERIFICATION_REQUEST
+}
+
+enum SecurityRateLimitScope {
+  ACCOUNT
+  IP
+  GLOBAL
+}
+
+enum BcryptReservationScope {
+  GLOBAL
+  ACCOUNT
+}
+
+enum UploadedImageStatus {
+  PENDING
+  ATTACHED
+  ORPHANED
+  DELETING
+  FAILED
+}
+
+enum EmailTemplate {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+  ACCOUNT_ACTIVATION
+  NOTIFICATION
+}
+
+enum EmailOutboxStatus {
+  PENDING
+  SENDING
+  SENT
+  FAILED
+}
+
+enum EnquiryStatus {
+  NEW
+  READ
+  REPLIED
+  CLOSED
+}
+
+enum ContactPreference {
+  PHONE
+  WHATSAPP
+  EMAIL
+  IN_APP
+}
+
+enum ReportReason {
+  SUSPICIOUS
+  MISLEADING
+  DUPLICATE
+  EXPIRED
+  INAPPROPRIATE
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  REVIEWED
+  RESOLVED
+  DISMISSED
+}
+
+enum VerificationRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ListingVerificationStatus {
+  UNVERIFIED
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum NotificationType {
+  ENQUIRY_RECEIVED
+  ENQUIRY_STATUS_CHANGED
+  ENQUIRY_REPLIED
+  REPORT_OUTCOME
+  VERIFICATION_DECISION
+}
+
+enum AdminAction {
+  USER_SUSPENDED
+  USER_REACTIVATED
+  LISTING_APPROVED
+  LISTING_REJECTED
+  LISTING_BULK_APPROVED
+  LISTING_BULK_REJECTED
+  REPORT_REVIEWED
+  REPORT_RESOLVED
+  REPORT_DISMISSED
+  VERIFICATION_APPROVED
+  VERIFICATION_REJECTED
+}
+
 model User {
-  id             String   @id @default(cuid())
+  id             String     @id @default(cuid())
   name           String
-  email          String   @unique
+  email          String     @unique
   passwordHash   String
   phone          String?
-  role           UserRole @default(USER)
-  sessionVersion Int      @default(0)
+  role           UserRole   @default(USER)
+  sessionVersion Int        @default(0)
+  status         UserStatus @default(ACTIVE)
 
-  listings  Listing[]
-  favorites Favorite[]
+  emailVerifiedAt     DateTime?
+  deletionRequestedAt DateTime?
+
+  listings                Listing[]
+  favorites               Favorite[]
+  emailVerificationTokens EmailVerificationToken[]
+  passwordResetTokens     PasswordResetToken[]
+  emailOutbox             EmailOutbox[]
+  uploadedImages          UploadedImage[]
+  sentEnquiries           Enquiry[]                    @relation("EnquirySender")
+  receivedEnquiries       Enquiry[]                    @relation("EnquiryOwner")
+  reports                 ListingReport[]              @relation("ReportReporter")
+  reviewedReports         ListingReport[]              @relation("ReportReviewer")
+  verificationRequests    ListingVerificationRequest[] @relation("VerificationRequester")
+  reviewedVerifications   ListingVerificationRequest[] @relation("VerificationReviewer")
+  notifications           Notification[]
+  verifiedListings        Listing[]                    @relation("ListingVerifier")
+  listingStatusChanges    ListingStatusHistory[]       @relation("ListingStatusHistoryActor")
+  adminAuditLogs          AdminAuditLog[]              @relation("AdminAuditActor")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -87,8 +253,13 @@ model Listing {
   image  String?
   images String[] @default([])
 
-  phone  String?
-  status ListingStatus @default(PENDING)
+  phone              String?
+  status             ListingStatus             @default(PENDING)
+  rejectionReason    String?
+  availabilityStatus ListingAvailability       @default(CONTACT_FOR_AVAILABILITY)
+  verificationStatus ListingVerificationStatus @default(UNVERIFIED)
+  verifiedAt         DateTime?
+  verifiedById       String?
 
   // Hostel and Room details
   hostelGender HostelGender?
@@ -101,21 +272,57 @@ model Listing {
   attachedBathroom Boolean @default(false)
   laundryAvailable Boolean @default(false)
 
-  availableBeds Int?
+  availableBeds      Int?
+  roomSharingOptions String[] @default([])
+  hostelRules        String[] @default([])
+  hostelFacilities   String[] @default([])
+  rentalRules        String[] @default([])
 
   // Food Finder details
   foodType          FoodType?
   openingTime       String?
   closingTime       String?
-  deliveryAvailable Boolean  @default(false)
+  deliveryAvailable Boolean     @default(false)
+  cuisine           String[]    @default([])
+  menuItems         String[]    @default([])
+  priceRange        PriceRange?
 
   // College Finder details
   collegeType       CollegeType?
   affiliation       String?
-  programs          String[] @default([])
-  collegeFacilities String[] @default([])
+  programs          String[]        @default([])
+  collegeFacilities String[]        @default([])
   establishedYear   Int?
   website           String?
+  educationLevel    EducationLevel?
+  admissionInfo     String?
+  eligibility       String?
+  contactEmail      String?
+
+  // Tuition and tutor details
+  subjects            String[]      @default([])
+  classLevels         String[]      @default([])
+  tutorQualifications String[]      @default([])
+  teachingMode        TeachingMode?
+  tutorExperience     Int?
+  tutorAvailability   String?
+
+  // Job details
+  companyName             String?
+  salaryMin               Decimal?  @db.Decimal(10, 2)
+  salaryMax               Decimal?  @db.Decimal(10, 2)
+  jobType                 JobType?
+  skills                  String[]  @default([])
+  qualifications          String[]  @default([])
+  applicationDeadline     DateTime?
+  applicationInstructions String?
+  applicationUrl          String?
+  applicationEmail        String?
+
+  // Local service details
+  serviceCategories   String[] @default([])
+  serviceArea         String?
+  serviceAvailability String?
 
   // Real map coordinates
   latitude  Float?
@@ -124,7 +331,13 @@ model Listing {
   ownerId String
   owner   User   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 
-  favorites Favorite[]
+  favorites            Favorite[]
+  uploadedImages       UploadedImage[]
+  enquiries            Enquiry[]
+  reports              ListingReport[]
+  verificationRequests ListingVerificationRequest[]
+  verifiedBy           User?                        @relation("ListingVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
+  statusHistory        ListingStatusHistory[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -137,6 +350,12 @@ model Listing {
   @@index([foodType])
   @@index([collegeType])
   @@index([affiliation])
+  @@index([availabilityStatus])
+  @@index([educationLevel])
+  @@index([teachingMode])
+  @@index([jobType])
+  @@index([priceRange])
+  @@index([verificationStatus])
 }
 
 model Favorite {
@@ -153,4 +372,279 @@ model Favorite {
   @@unique([userId, listingId])
   @@index([userId])
   @@index([listingId])
+}
+
+model PendingRegistration {
+  id        String    @id @default(cuid())
+  email     String    @unique
+  name      String
+  phone     String?
+  tokenHash String    @unique
+  expiresAt DateTime
+  resendAt  DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  emailOutbox EmailOutbox[]
+
+  @@index([expiresAt])
+}
+
+model SecurityRateLimit {
+  purpose         SecurityRateLimitPurpose
+  scope           SecurityRateLimitScope
+  key             String
+  attempts        Int                      @default(0)
+  inflight        Int                      @default(0)
+  generation      Int                      @default(0)
+  windowStartedAt DateTime                 @default(now())
+  expiresAt       DateTime
+  cooldownUntil   DateTime?
+
+  @@id([purpose, scope, key])
+  @@index([expiresAt])
+}
+
+model BcryptReservation {
+  id             String                 @id @default(cuid())
+  scope          BcryptReservationScope
+  key            String
+  ownerProcessId String
+  workerId       String                 @unique
+  heartbeatAt    DateTime
+  createdAt      DateTime               @default(now())
+
+  @@index([scope, key])
+  @@index([heartbeatAt])
+}
+
+model LoginChallenge {
+  id         String    @id @default(cuid())
+  accountKey String
+  ipKey      String
+  nonce      String
+  difficulty Int
+  expiresAt  DateTime
+  usedAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([accountKey, expiresAt])
+  @@index([ipKey, expiresAt])
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model EmailOutbox {
+  id                    String            @id @default(cuid())
+  userId                String?
+  pendingRegistrationId String?
+  template              EmailTemplate
+  recipientEmail        String
+  payloadKeyId          String?
+  payloadCiphertext     String?
+  payloadIv             String?
+  payloadTag            String?
+  payloadClearedAt      DateTime?
+  status                EmailOutboxStatus @default(PENDING)
+  attempts              Int               @default(0)
+  nextAttemptAt         DateTime          @default(now())
+  claimId               String?
+  claimExpiresAt        DateTime?
+  sentAt                DateTime?
+  lastErrorCode         String?
+  createdAt             DateTime          @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  pendingRegistration PendingRegistration? @relation(fields: [pendingRegistrationId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttemptAt])
+  @@index([userId])
+  @@index([pendingRegistrationId])
+}
+
+model UploadedImage {
+  id                    String              @id @default(cuid())
+  ownerId               String
+  listingId             String?
+  storagePath           String              @unique
+  publicUrl             String              @unique
+  contentType           String
+  sizeBytes             Int
+  sha256                String
+  status                UploadedImageStatus @default(PENDING)
+  expiresAt             DateTime?
+  attachedAt            DateTime?
+  cleanupClaimId        String?
+  cleanupClaimExpiresAt DateTime?
+  retryCount            Int                 @default(0)
+  failedAt              DateTime?
+  lastCleanupErrorCode  String?
+  createdAt             DateTime            @default(now())
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+
+  listing Listing? @relation(fields: [listingId], references: [id], onDelete: Restrict)
+
+  @@index([ownerId, status])
+  @@index([status, expiresAt])
+  @@index([listingId])
+}
+
+model Enquiry {
+  id String @id @default(cuid())
+
+  listingId String
+  senderId  String
+  ownerId   String
+
+  subject           String
+  message           String
+  contactPreference ContactPreference
+  status            EnquiryStatus     @default(NEW)
+  ownerResponse     String?
+  repliedAt         DateTime?
+
+  listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  sender  User    @relation("EnquirySender", fields: [senderId], references: [id], onDelete: Cascade)
+  owner   User    @relation("EnquiryOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([listingId])
+  @@index([senderId, status])
+  @@index([ownerId, status])
+  @@index([createdAt])
+}
+
+model ListingReport {
+  id String @id @default(cuid())
+
+  listingId  String
+  reporterId String
+
+  reason         ReportReason
+  description    String?
+  status         ReportStatus @default(OPEN)
+  resolutionNote String?
+  reviewedById   String?
+  reviewedAt     DateTime?
+
+  listing    Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  reporter   User    @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reviewedBy User?   @relation("ReportReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([listingId, status])
+  @@index([reporterId, status])
+  @@index([reviewedById])
+}
+
+model ListingVerificationRequest {
+  id String @id @default(cuid())
+
+  listingId   String
+  requesterId String
+
+  requestMessage String?
+  status         VerificationRequestStatus @default(PENDING)
+  reviewNote     String?
+  reviewedById   String?
+  reviewedAt     DateTime?
+
+  listing    Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  requester  User    @relation("VerificationRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  reviewedBy User?   @relation("VerificationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([listingId, status])
+  @@index([requesterId, status])
+  @@index([reviewedById])
+}
+
+model Notification {
+  id String @id @default(cuid())
+
+  userId  String
+  type    NotificationType
+  title   String
+  message String
+  link    String?
+  readAt  DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, readAt])
+  @@index([userId, createdAt])
+}
+
+model ListingStatusHistory {
+  id String @id @default(cuid())
+
+  listingId String
+  actorId   String
+
+  fromStatus      ListingStatus
+  toStatus        ListingStatus
+  rejectionReason String?
+
+  listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  actor   User    @relation("ListingStatusHistoryActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+
+  @@index([listingId, createdAt])
+  @@index([actorId])
+}
+
+model AdminAuditLog {
+  id String @id @default(cuid())
+
+  actorId    String
+  action     AdminAction
+  targetType String
+  targetId   String
+  metadata   Json?       @db.JsonB
+
+  actor User @relation("AdminAuditActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+
+  @@index([actorId, createdAt])
+  @@index([action, createdAt])
+  @@index([targetType, targetId])
 }

@@ -1,0 +1,13 @@
+CREATE TYPE "UserStatus" AS ENUM (
+    'ACTIVE',
+    'DELETION_PENDING'
+);
+
+ALTER TABLE "User"
+ADD COLUMN "status" "UserStatus" NOT NULL DEFAULT 'ACTIVE';
+
+ALTER TABLE "User"
+ADD COLUMN "emailVerifiedAt" TIMESTAMP(3);
+
+ALTER TABLE "User"
+ADD COLUMN "deletionRequestedAt" TIMESTAMP(3);
